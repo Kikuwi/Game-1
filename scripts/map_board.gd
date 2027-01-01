@@ -30,6 +30,8 @@ func spot(k: Vector2i) -> Vector3:
 func setup(r: Run) -> void:
 	run = r
 	cam = Ui.stage(self, Vector3(0, 12.5, 6.5), Vector3(0, 0.5, -5.8), 52.0)
+	# Moves the board to the right, to leave room for the squad at the left edge.
+	cam.h_offset = -2.5
 	var ground: Color = Db.MAPS[run.map_no]["color"]
 	for row: int in range(Run.ROWS):
 		var step: MeshInstance3D = Ui.cube(Vector3(13, 0.35, 1.75), ground if row % 2 == 0 else ground.darkened(0.15))

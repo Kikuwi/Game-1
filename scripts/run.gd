@@ -182,6 +182,16 @@ func equip(u: Unit, it: Dictionary) -> void:
 		u.abilities.append(it)
 
 
+## Puts a weapon or armor back into the bag. Abilities stay for good.
+func unequip(u: Unit, kind: String) -> void:
+	if kind == "weapon" and not u.weapon.is_empty():
+		bag.append(u.weapon)
+		u.weapon = {}
+	elif kind == "armor" and not u.armor.is_empty():
+		bag.append(u.armor)
+		u.armor = {}
+
+
 func can_equip(u: Unit, it: Dictionary) -> bool:
 	match it["kind"]:
 		"weapon":

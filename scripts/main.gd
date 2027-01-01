@@ -96,24 +96,79 @@ func show_map() -> void:
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	var h: HBoxContainer = Ui.line(16)
 	top.add_child(h)
-	var names: Array = run.party.map(func(u: Unit) -> String: return "%s %d/%d" % [u.name.split(" ")[0], u.hp, u.max_hp])
-	var l: Label = Ui.label("Map %d/%d %s    Step %d/%d    Scrap %d    Keys %d    %s" % [run.map_no + 1, Db.MAPS.size(), Db.MAPS[run.map_no]["name"], run.at.y + 1, Run.ROWS, run.scrap, run.keys, "   ".join(names)], 20)
+	var l: Label = Ui.label("Map %d/%d  %s    Step %d/%d    Scrap %d    Keys %d" % [run.map_no + 1, Db.MAPS.size(), Db.MAPS[run.map_no]["name"], run.at.y + 1, Run.ROWS, run.scrap, run.keys], 20)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	l.clip_text = true
 	h.add_child(l)
-	h.add_child(Ui.button("Squad and gear", open_camp, 20, Color(0.3, 0.45, 0.55)))
+	h.add_child(Ui.button("Bag (%d)" % run.bag.size(), open_camp, 20, Color(0.3, 0.45, 0.55)))
+	h.add_child(Ui.button("Craft", open_camp.bind(null, "craft"), 20, Color(0.25, 0.45, 0.35)))
+	draw_side()
 	var low: PanelContainer = Ui.panel(Color(0.11, 0.12, 0.16, 0.9), 10)
 	low.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	low.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	screen.add_child(low)
-	low.add_child(Ui.label("Click a pulsing node to climb.", 22, Color(1.0, 0.9, 0.5)))
-	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	low.add_child(Ui.label("Click a pulsing node to climb, or a character to manage them.", 20, Color(1.0, 0.9, 0.5)))
+	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
 
 
-func open_camp() -> void:
+## The squad at the left edge of the map.
+func draw_side() -> void:
+	var p: PanelContainer = Ui.panel(Color(0.11, 0.12, 0.16, 0.9), 6)
+	screen.add_child(p)
+	p.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	p.offset_top = 70
+	p.offset_right = 340
+	var sc: ScrollContainer = ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p.add_child(sc)
+	var v: VBoxContainer = Ui.column(4)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(v)
+	for u: Unit in run.party:
+		v.add_child(side_card(u))
+
+
+func side_card(u: Unit) -> Button:
+	var b: Button = Ui.button("", open_camp.bind(u), 16, Color(0.2, 0.23, 0.3))
+	b.custom_minimum_size.y = 104
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var v: VBoxContainer = Ui.column(0)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 5)
+	var place: String = "Bench" if u.slot < 0 else ("Front" if u.slot < 2 else "Back")
+	side_line(v, "%s   %d/%d" % [u.name, u.hp, u.max_hp], 18, u.color)
+	var bar: ProgressBar = ProgressBar.new()
+	bar.show_percentage = false
+	bar.max_value = u.max_hp
+	bar.value = u.hp
+	bar.custom_minimum_size.y = 7
+	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.add_theme_stylebox_override("background", Ui.box(Color(0.1, 0.1, 0.12), 0))
+	bar.add_theme_stylebox_override("fill", Ui.box(Color(0.35, 0.8, 0.4) if u.hp * 2 > u.max_hp else Color(0.9, 0.4, 0.3), 0))
+	v.add_child(bar)
+	side_line(v, "%s   Speed %d   Armor %d   %s" % [Db.ARCHETYPES[u.archetype]["name"], u.speed(), u.armor_value(), place], 15, Color(1.0, 0.9, 0.5))
+	side_line(v, "%s, %s" % ["Bare fists" if u.weapon.is_empty() else u.weapon["name"], "no armor" if u.armor.is_empty() else u.armor["name"]], 15, Color.WHITE)
+	var ready: bool = run.bag.any(func(i: Dictionary) -> bool: return i["kind"] == "ability" and run.can_equip(u, i))
+	if ready:
+		side_line(v, "New ability to bind", 15, Color(0.6, 1.0, 0.65))
+	else:
+		var known: Array = u.abilities.map(func(a: Dictionary) -> String: return a["name"])
+		side_line(v, "%d/%d: %s" % [known.size(), u.ability_slots, ", ".join(known)], 15, Color(0.8, 0.7, 1.0))
+	return b
+
+
+func side_line(v: VBoxContainer, text: String, size: int, color: Color) -> void:
+	var l: Label = Ui.label(text, size, color)
+	l.clip_text = true
+	v.add_child(l)
+
+
+func open_camp(u: Unit = null, tab: String = "all") -> void:
 	var c: Camp = Camp.new()
 	screen.add_child(c)
 	Ui.full(c)
-	c.setup(run)
+	c.setup(run, u, tab)
 	if world is BattleView:
 		c.closed.connect(func() -> void:
 			c.queue_free()
