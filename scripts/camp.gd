@@ -88,13 +88,20 @@ func gear_line(v: VBoxContainer, title: String, it: Dictionary, empty: String) -
 
 
 func draw_sheet() -> void:
+	var sc: ScrollContainer = ScrollContainer.new()
+	sc.custom_minimum_size.x = 396
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cols.add_child(sc)
 	var v: VBoxContainer = Ui.column(4)
 	v.custom_minimum_size.x = 380
-	cols.add_child(v)
+	sc.add_child(v)
+	var kind: Dictionary = Db.ARCHETYPES[who.archetype]
 	v.add_child(Ui.label(who.name, 28, who.color))
 	v.add_child(Ui.label(who.desc, 18, Color(0.8, 0.82, 0.86), 380))
 	v.add_child(Ui.label("Health %d/%d   Speed %d   Armor %d" % [who.hp, who.max_hp, who.speed(), who.armor_value()], 20))
-	v.add_child(Ui.label(Db.CLASS_NAME[who.cls] + (", 2 slots" if who.size == 2 else ""), 20, Color(1.0, 0.9, 0.5)))
+	v.add_child(Ui.label(kind["name"] + (", 2 slots" if who.size == 2 else ""), 22, Color(1.0, 0.9, 0.5)))
+	v.add_child(Ui.label(kind["gear"] + ".", 18, Color(0.8, 0.82, 0.86), 380))
+	v.add_child(Ui.label(kind["trait"], 18, Color(0.6, 1.0, 0.65), 380))
 	if who.maps_survived > 0:
 		v.add_child(Ui.label("Bosses survived: %d" % who.maps_survived, 18, Color(0.8, 0.7, 1.0)))
 	gear_line(v, "Weapon", who.weapon, "Bare fists")

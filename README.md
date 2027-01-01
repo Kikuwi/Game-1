@@ -13,7 +13,7 @@ Health only comes back from items and story cards. Dead characters drop weapon a
 
 | File | What it holds |
 | --- | --- |
-| `scripts/db.gd` | All content and numbers: maps, characters, weapons, armor, items, abilities, monsters, story cards, recipes |
+| `scripts/db.gd` | All content and numbers: maps, archetypes, characters, weapons, armor, items, abilities, monsters, story cards, recipes |
 | `scripts/run.gd` | One run: map layout, squad, bag, rewards, difficulty (`threat`) |
 | `scripts/battle.gd` | Combat rules, without graphics |
 | `scripts/battle_view.gd`, `map_board.gd`, `camp.gd`, `main.gd` | Screens |

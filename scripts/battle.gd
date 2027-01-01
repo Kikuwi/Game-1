@@ -126,6 +126,34 @@ func swap_to(u: Unit, cell: int) -> void:
 
 # --- Planning ---
 
+## Extra damage from the attacker's trait. Thrown items do not get it.
+func trait_damage(u: Unit, t: Unit, type: String) -> int:
+	if type == "item":
+		return 0
+	match u.archetype:
+		"rogue":
+			return 0 if t.acted else 4
+		"sharpshooter":
+			return 4 if t.slot >= 2 else 0
+		"brawler":
+			return 5 if u.hp * 2 <= u.max_hp else 0
+	return 0
+
+
+## Healing items do more while a medic is alive in the squad.
+static func heal_amount(side: Array, amount: int) -> int:
+	for u: Unit in side:
+		if u.alive() and u.archetype == "medic":
+			return int(ceil(amount * 1.5))
+	return amount
+
+
+func covered(t: Unit) -> bool:
+	if t.slot < 2:
+		return false
+	return units_in(allies_of(t), [0, 1]).any(func(a: Unit) -> bool: return a.archetype == "guardian")
+
+
 func start_round() -> void:
 	round_no += 1
 	if living(heroes).is_empty():
@@ -192,7 +220,7 @@ func auto_plan(u: Unit) -> void:
 			var score: float = -4.0 if o[0] == "item" else 0.0
 			for t: Unit in units_in(target_side(u, s), pattern_cells(c, s["pattern"])):
 				if int(s["dmg"]) > 0:
-					var d: int = maxi(1, int(s["dmg"]) - t.armor_value())
+					var d: int = maxi(1, int(s["dmg"]) + trait_damage(u, t, o[0]) - t.armor_value())
 					score += minf(d, t.hp) + int(s["bleed"]) * 1.5 + int(s["stun"]) * 6.0 + (5.0 if d >= t.hp else 0.0)
 				else:
 					score += minf(int(s["shield"]), 8.0) + int(s["haste"]) * 0.5
@@ -303,8 +331,9 @@ func apply(u: Unit, spec: Dictionary, cell: int, target: Unit) -> Array:
 		out.append(note("hit", u, "-%d" % spec["self_dmg"]))
 	for t: Unit in units_in(side, pattern_cells(cell, spec["pattern"])):
 		if int(spec["heal"]) > 0:
-			t.hp = mini(t.max_hp, t.hp + int(spec["heal"]))
-			out.append(note("good", t, "+%d health" % spec["heal"]))
+			var healed: int = heal_amount(side, int(spec["heal"]))
+			t.hp = mini(t.max_hp, t.hp + healed)
+			out.append(note("good", t, "+%d health" % healed))
 		if int(spec["shield"]) > 0:
 			t.shield += int(spec["shield"])
 			out.append(note("good", t, "Shield +%d" % spec["shield"]))
@@ -313,8 +342,11 @@ func apply(u: Unit, spec: Dictionary, cell: int, target: Unit) -> Array:
 			t.haste_left = 3
 			out.append(note("good", t, "Speed +%d" % spec["haste"]))
 		if int(spec["dmg"]) > 0:
-			out.append_array(hurt(t, int(spec["dmg"]), true))
+			out.append_array(hurt(t, int(spec["dmg"]) + trait_damage(u, t, u.plan["type"]), true))
 			if t.alive():
+				if u.archetype == "gunner" and u.plan["type"] == "attack":
+					t.slow = 3
+					t.slow_left = 2
 				t.bleed += int(spec["bleed"])
 				t.stun = maxi(t.stun, int(spec["stun"]))
 				t.mark = maxi(t.mark, int(spec["mark"]))
@@ -341,7 +373,7 @@ func hurt(t: Unit, amount: int, blockable: bool) -> Array:
 			d = int(ceil(d * 1.5))
 		if t.guard:
 			d = int(ceil(d * 0.5))
-		d = maxi(1, d - t.armor_value())
+		d = maxi(1, d - t.armor_value() - (2 if covered(t) else 0))
 		var soaked: int = mini(t.shield, d)
 		t.shield -= soaked
 		d -= soaked
@@ -364,6 +396,10 @@ func end_round() -> Array:
 			u.haste_left -= 1
 			if u.haste_left == 0:
 				u.haste = 0
+		if u.slow_left > 0:
+			u.slow_left -= 1
+			if u.slow_left == 0:
+				u.slow = 0
 		for a: Dictionary in u.abilities:
 			a["left"] = maxi(0, int(a["left"]) - 1)
 	return out

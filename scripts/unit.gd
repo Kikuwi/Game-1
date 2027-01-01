@@ -6,7 +6,8 @@ const Db = preload("res://scripts/db.gd")
 var id: String = ""
 var name: String = ""
 var desc: String = ""
-var cls: String = "both"
+## Key of Db.ARCHETYPES. Empty for monsters.
+var archetype: String = ""
 var size: int = 1
 var base_speed: int = 5
 var base_armor: int = 0
@@ -35,6 +36,8 @@ var stun: int = 0
 var mark: int = 0
 var haste: int = 0
 var haste_left: int = 0
+var slow: int = 0
+var slow_left: int = 0
 
 
 func alive() -> bool:
@@ -48,9 +51,10 @@ func cells() -> Array:
 
 
 func speed() -> int:
-	var s: int = base_speed + haste
+	var s: int = base_speed + haste - slow
 	if not weapon.is_empty():
-		s += int(weapon["spd"])
+		var w: int = weapon["spd"]
+		s += maxi(0, w) if archetype == "juggernaut" else w
 	if not armor.is_empty():
 		s += int(armor["spd"])
 	return maxi(1, s)
@@ -67,9 +71,11 @@ func weapon_spec() -> Dictionary:
 
 
 func can_wield(w: Dictionary) -> bool:
-	if cls == "both":
-		return true
-	return str(w["cat"]).ends_with("M") == (cls == "melee")
+	return Db.ARCHETYPES[archetype]["cats"].has(w["cat"])
+
+
+func can_wear(a: Dictionary) -> bool:
+	return Db.ARCHETYPES[archetype]["armor"].has(a["cat"])
 
 
 func reset_fight() -> void:
@@ -82,6 +88,8 @@ func reset_fight() -> void:
 	mark = 0
 	haste = 0
 	haste_left = 0
+	slow = 0
+	slow_left = 0
 	for a: Dictionary in abilities:
 		a["left"] = 0
 
@@ -98,6 +106,8 @@ func status_text() -> String:
 		t.append("Marked")
 	if haste > 0:
 		t.append("Fast")
+	if slow > 0:
+		t.append("Slowed")
 	if guard:
 		t.append("Guard")
 	return " ".join(t)

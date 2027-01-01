@@ -5,6 +5,7 @@ signal finished(won: bool)
 signal gear_wanted
 
 const Ui = preload("res://scripts/ui.gd")
+const Db = preload("res://scripts/db.gd")
 const Unit = preload("res://scripts/unit.gd")
 const Battle = preload("res://scripts/battle.gd")
 
@@ -260,7 +261,7 @@ func draw_actions() -> void:
 	if phase == "setup":
 		hint.text = "Click a character, then a slot. Left column is your back line, right column is your front."
 		if picked != null:
-			action_box.add_child(Ui.label("%s. Speed %d, armor %d. %s" % [picked.name, picked.speed(), picked.armor_value(), picked.desc], 20, Color.WHITE, 560))
+			action_box.add_child(Ui.label("%s, %s. Speed %d, armor %d.\n%s" % [picked.name, Db.ARCHETYPES[picked.archetype]["name"], picked.speed(), picked.armor_value(), Db.ARCHETYPES[picked.archetype]["trait"]], 20, Color.WHITE, 560))
 		return
 	if picked == null or picked.is_foe or picked.slot < 0:
 		return
@@ -305,6 +306,8 @@ func start_aim(type: String, spec: Dictionary, ref: Dictionary) -> void:
 			set_plan(type, spec, picked.slot, ref)
 			return
 		var label: String = str(spec["name"]) + (" (" + ref["desc"] + ")" if not ref.is_empty() else "")
+		if type == "attack" and not picked.weapon.is_empty():
+			label += " (" + str(picked.weapon["desc"]) + ")"
 		aim = {"type": type, "spec": spec, "ref": ref, "cells": sim.legal_cells(picked, spec), "side": 0 if spec["reach"] == "ally" else 1, "label": label}
 	refresh()
 

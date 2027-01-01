@@ -70,13 +70,14 @@ func person(parent: Control, u: Unit) -> VBoxContainer:
 	parent.add_child(p)
 	var c: VBoxContainer = Ui.column(6)
 	p.add_child(c)
+	var kind: Dictionary = Db.ARCHETYPES[u.archetype]
 	c.add_child(Ui.label(u.name, 26, u.color))
 	c.add_child(Ui.label(u.desc, 18, Color(0.8, 0.82, 0.86), 310))
-	c.add_child(Ui.label("Health %d/%d   Speed %d" % [u.hp, u.max_hp, u.speed()], 20))
-	c.add_child(Ui.label(Db.CLASS_NAME[u.cls] + (", 2 slots" if u.size == 2 else ""), 20, Color(1.0, 0.9, 0.5)))
+	c.add_child(Ui.label("Health %d/%d   Speed %d   Abilities %d" % [u.hp, u.max_hp, u.speed(), u.ability_slots], 18))
+	c.add_child(Ui.label("%s%s. %s." % [kind["name"], " (2 slots)" if u.size == 2 else "", kind["gear"]], 18, Color(1.0, 0.9, 0.5), 310))
+	c.add_child(Ui.label(kind["trait"], 18, Color(0.6, 1.0, 0.65), 310))
 	c.add_child(Ui.label("%s: %s" % [u.weapon["name"], u.weapon["desc"]], 18, Color.WHITE, 310))
 	c.add_child(Ui.label("%s: %s" % [u.abilities[0]["name"], u.abilities[0]["desc"]], 18, Color(0.8, 0.7, 1.0), 310))
-	c.add_child(Ui.label("Ability slots: %d" % u.ability_slots, 18))
 	return c
 
 

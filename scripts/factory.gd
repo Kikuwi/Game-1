@@ -9,7 +9,7 @@ static func hero(r: Array) -> Unit:
 	var u: Unit = Unit.new()
 	u.id = r[0]
 	u.name = r[1]
-	u.cls = r[2]
+	u.archetype = r[2]
 	u.size = r[3]
 	u.base_speed = r[4]
 	u.max_hp = r[5]

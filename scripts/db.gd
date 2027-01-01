@@ -4,35 +4,52 @@ extends RefCounted
 const RARITY: Array = ["Common", "Uncommon", "Rare"]
 const RARITY_COLOR: Array = [Color(0.85, 0.85, 0.85), Color(0.45, 0.85, 1.0), Color(1.0, 0.75, 0.3)]
 const CAT: Dictionary = {"LM": "Light Melee", "HM": "Heavy Melee", "LR": "Light Ranged", "HR": "Heavy Ranged"}
-const CLASS_NAME: Dictionary = {"melee": "Bruiser (melee only)", "ranged": "Marksman (ranged only)", "both": "Drifter (any weapon)"}
+
+## What a character is. cats: weapons they can use. armor: weights they can wear. Each has one trait, always on.
+## The traits work in battle.gd; the juggernaut's is in Unit.speed().
+const ARCHETYPES: Dictionary = {
+	"rogue": {"name": "Rogue", "cats": ["LM", "LR"], "armor": ["Light"], "gear": "Light weapons, light armor", "trait": "Ambush: +4 damage to anyone who has not acted yet this round."},
+	"juggernaut": {"name": "Juggernaut", "cats": ["HM", "HR"], "armor": ["Heavy"], "gear": "Heavy weapons, heavy armor", "trait": "Metal Arms: heavy weapons do not slow them down."},
+	"sharpshooter": {"name": "Sharpshooter", "cats": ["LR", "HR"], "armor": ["Light"], "gear": "Ranged only, light armor", "trait": "Deadeye: +4 damage to the back line."},
+	"gunner": {"name": "Gunner", "cats": ["LR", "HR"], "armor": ["Light", "Heavy"], "gear": "Ranged only, any armor", "trait": "Suppress: weapon hits cost the target 3 speed until the end of next round."},
+	"brawler": {"name": "Brawler", "cats": ["LM", "HM"], "armor": ["Light", "Heavy"], "gear": "Melee only, any armor", "trait": "Bloodied: +5 damage at half health or less."},
+	"guardian": {"name": "Guardian", "cats": ["LM", "HM", "LR"], "armor": ["Light", "Heavy"], "gear": "Any melee, light ranged, any armor", "trait": "Cover: while in front, allies in the back line take 2 less damage."},
+	"medic": {"name": "Medic", "cats": ["LM", "LR"], "armor": ["Light"], "gear": "Light weapons, light armor", "trait": "Triage: healing items restore half again as much for the whole squad."},
+}
 
 ## One attack, ability or item effect. reach: melee, any, ally, self. pattern: single, triangle, row, all.
 const SPEC: Dictionary = {"name": "", "dmg": 0, "reach": "any", "pattern": "single", "bleed": 0, "stun": 0, "mark": 0, "shield": 0, "haste": 0, "heal": 0, "pull": false, "self_dmg": 0, "summon": ""}
 
 # id, name, category, damage, speed, pattern, bleed, rarity
 const WEAPONS: Array = [
-	["knife", "Kitchen Knife", "LM", 6, 1, "single", 0, 0],
+	["knife", "Combat Knife", "LM", 6, 2, "single", 0, 0],
 	["hatchet", "Fire Hatchet", "LM", 8, 0, "single", 0, 0],
-	["bonesaw", "Bone Saw", "LM", 7, 0, "single", 2, 1],
+	["bonesaw", "Bone Saw", "LM", 7, 1, "single", 2, 1],
 	["sabre", "Silver Sabre", "LM", 12, 2, "single", 0, 2],
-	["sledge", "Sledgehammer", "HM", 11, -2, "single", 0, 0],
-	["railing", "Iron Railing", "HM", 9, -1, "row", 0, 1],
-	["axe", "Executioner's Axe", "HM", 19, -2, "single", 0, 2],
-	["revolver", "Rusty Revolver", "LR", 6, 0, "single", 0, 0],
-	["bow", "Poacher's Bow", "LR", 7, 1, "single", 1, 1],
-	["pistols", "Twin Pistols", "LR", 11, 1, "single", 0, 2],
-	["rifle", "Hunting Rifle", "HR", 9, -2, "single", 0, 0],
-	["shotgun", "Sawn-off Shotgun", "HR", 6, -1, "triangle", 0, 1],
-	["flare", "Flare Launcher", "HR", 9, -3, "triangle", 2, 2],
+	["sledge", "Sledgehammer", "HM", 12, -2, "single", 0, 0],
+	["fists", "Hydraulic Fists", "HM", 14, -2, "single", 0, 1],
+	["railing", "Iron Railing", "HM", 9, -2, "row", 0, 1],
+	["chainsaw", "Chainsaw", "HM", 15, -3, "single", 4, 2],
+	["pistol", "Pistol", "LR", 6, 1, "single", 0, 0],
+	["smg", "SMG", "LR", 4, 1, "row", 0, 1],
+	["bow", "Poacher's Bow", "LR", 7, 1, "single", 2, 1],
+	["pistols", "Twin Pistols", "LR", 11, 2, "single", 0, 2],
+	["rifle", "Hunting Rifle", "HR", 11, -2, "single", 0, 0],
+	["shotgun", "Shotgun", "HR", 7, -2, "triangle", 0, 1],
+	["assault", "Assault Rifle", "HR", 7, -2, "row", 0, 1],
+	["sniper", "Sniper Rifle", "HR", 20, -3, "single", 0, 2],
+	["rpg", "RPG", "HR", 12, -4, "triangle", 0, 2],
+	["minigun", "Minigun", "HR", 7, -4, "all", 0, 2],
 ]
 
 # id, name, weight, armor, speed, rarity
 const ARMORS: Array = [
-	["jacket", "Leather Jacket", "Light", 1, 0, 0],
+	["jacket", "Leather Jacket", "Light", 1, 1, 0],
 	["plate", "Scrap Plate", "Heavy", 2, -2, 0],
-	["vest", "Riot Vest", "Light", 2, 0, 1],
+	["vest", "Kevlar Vest", "Light", 2, 1, 1],
 	["diving", "Diving Suit", "Heavy", 4, -3, 1],
-	["shroud", "Saint's Shroud", "Light", 3, 1, 2],
+	["shroud", "Saint's Shroud", "Light", 2, 3, 2],
+	["bombsuit", "Bomb Suit", "Heavy", 6, -4, 2],
 ]
 
 # id, name, rarity, description, spec
@@ -60,18 +77,18 @@ const ABILITIES: Array = [
 	["volley", "Black Volley", 2, 4, "9 damage to every enemy.", {"dmg": 9, "pattern": "all"}],
 ]
 
-# id, name, class, size, speed, health, ability slots, starting ability, weapon, color, description
+# id, name, archetype, size, speed, health, ability slots, starting ability, weapon, color, description
 const HEROES: Array = [
-	["mara", "Mara Voss", "both", 1, 6, 28, 3, "ward", "hatchet", Color(0.4, 0.75, 0.9), "Night-shift nurse. The ward emptied; she did not."],
-	["hale", "Deacon Hale", "melee", 1, 4, 36, 2, "cleave", "sledge", Color(0.55, 0.55, 0.85), "Defrocked priest. Still prays, no longer to God."],
-	["wren", "Wren", "ranged", 1, 8, 22, 2, "graveshot", "revolver", Color(0.5, 0.85, 0.5), "Poacher's kid. Never misses, never sleeps."],
-	["otto", "Otto the Butcher", "melee", 2, 2, 54, 2, "cleave", "sledge", Color(0.85, 0.6, 0.45), "Huge and gentle. Takes up 2 slots."],
-	["ines", "Ines Calloway", "ranged", 1, 5, 26, 3, "deathmark", "rifle", Color(0.9, 0.85, 0.5), "Lighthouse keeper. She saw what came ashore."],
-	["finch", "Tobias Finch", "both", 1, 5, 30, 2, "drag", "hatchet", Color(0.65, 0.5, 0.4), "Gravedigger. Knows which ones are empty."],
-	["agnes", "Sister Agnes", "melee", 1, 7, 24, 3, "terrify", "knife", Color(0.9, 0.9, 0.95), "Smiles at the wrong moments."],
-	["crane", "Edmund Crane", "ranged", 1, 6, 24, 3, "terrify", "revolver", Color(0.45, 0.65, 0.65), "Telegraph man. The line answers by itself now."],
-	["lottie", "Lottie Pell", "both", 1, 9, 19, 3, "quicken", "knife", Color(0.95, 0.6, 0.8), "Circus runaway. Fast, and out of luck."],
-	["silas", "Silas Groom", "melee", 1, 5, 33, 2, "bulwark", "hatchet", Color(0.6, 0.7, 0.4), "Stablehand. The horses warned him first."],
+	["mara", "Mara Voss", "medic", 1, 6, 28, 3, "ward", "pistol", Color(0.4, 0.75, 0.9), "Night-shift nurse. The ward emptied; she did not."],
+	["hale", "Deacon Hale", "brawler", 1, 5, 36, 2, "cleave", "sledge", Color(0.55, 0.55, 0.85), "Defrocked priest. Still prays, no longer to God."],
+	["wren", "Wren", "sharpshooter", 1, 7, 22, 2, "graveshot", "bow", Color(0.5, 0.85, 0.5), "Poacher's kid. Never misses, never sleeps."],
+	["otto", "Otto the Butcher", "juggernaut", 2, 3, 54, 2, "cleave", "fists", Color(0.85, 0.6, 0.45), "The factory gave him metal arms the size of doors. Takes up 2 slots."],
+	["ines", "Ines Calloway", "sharpshooter", 1, 6, 26, 3, "deathmark", "rifle", Color(0.9, 0.85, 0.5), "Lighthouse keeper. She saw what came ashore."],
+	["finch", "Tobias Finch", "guardian", 1, 5, 32, 2, "drag", "hatchet", Color(0.65, 0.5, 0.4), "Gravedigger. Knows which ones are empty."],
+	["agnes", "Sister Agnes", "rogue", 1, 7, 23, 3, "terrify", "knife", Color(0.9, 0.9, 0.95), "Smiles at the wrong moments. Keeps knives in the hymn book."],
+	["crane", "Edmund Crane", "gunner", 1, 6, 27, 3, "terrify", "assault", Color(0.45, 0.65, 0.65), "Radio man. The line answers by itself now."],
+	["lottie", "Lottie Pell", "rogue", 1, 8, 19, 3, "quicken", "smg", Color(0.95, 0.6, 0.8), "Circus runaway. Fast, and out of luck."],
+	["silas", "Silas Groom", "juggernaut", 1, 5, 38, 2, "bulwark", "sledge", Color(0.6, 0.7, 0.4), "Stablehand with a salvaged steel arm. The horses warned him first."],
 ]
 
 # row: the earliest threat level (see Run.threat) it shows up at. cost: its share of the budget. moves are specs.
@@ -93,7 +110,7 @@ const FOES: Dictionary = {
 }
 
 # id of product, kind, scrap cost
-const RECIPES: Array = [["heal", "use", 7], ["grenade", "use", 7], ["adrenaline", "use", 5], ["molotov", "use", 11], ["key", "key", 9], ["jacket", "armor", 9], ["diving", "armor", 20], ["bonesaw", "weapon", 16], ["railing", "weapon", 20], ["bow", "weapon", 16], ["shotgun", "weapon", 20]]
+const RECIPES: Array = [["heal", "use", 7], ["grenade", "use", 7], ["adrenaline", "use", 5], ["molotov", "use", 11], ["key", "key", 9], ["jacket", "armor", 9], ["diving", "armor", 20], ["bonesaw", "weapon", 16], ["railing", "weapon", 20], ["smg", "weapon", 16], ["assault", "weapon", 20], ["shotgun", "weapon", 20]]
 ## The maps of a run, in order. budget: points for monsters on each row before the boss. Add a fourth entry for a longer run.
 const MAPS: Array = [
 	{"name": "The Drowned Village", "color": Color(0.28, 0.33, 0.37), "budget": [2, 2, 4, 5, 6, 7, 8, 8], "boss": ["gatekeeper", "spitter"]},
@@ -169,6 +186,8 @@ static func item(kind: String, id: String) -> Dictionary:
 					t += " to a triangle of 3"
 				elif r[5] == "row":
 					t += " to a whole row"
+				elif r[5] == "all":
+					t += " to every enemy"
 				if r[6] > 0:
 					t += ", %d bleed" % r[6]
 				if r[4] != 0:

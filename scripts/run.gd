@@ -187,7 +187,7 @@ func can_equip(u: Unit, it: Dictionary) -> bool:
 		"weapon":
 			return u.can_wield(it)
 		"armor":
-			return true
+			return u.can_wear(it)
 		"ability":
 			var known: Array = u.abilities.map(func(a: Dictionary) -> String: return a["id"])
 			return u.abilities.size() < u.ability_slots and not known.has(it["id"])
@@ -196,7 +196,7 @@ func can_equip(u: Unit, it: Dictionary) -> bool:
 
 func heal_with(u: Unit, it: Dictionary) -> void:
 	bag.erase(it)
-	u.hp = mini(u.max_hp, u.hp + int(it["spec"]["heal"]))
+	u.hp = mini(u.max_hp, u.hp + Battle.heal_amount(party, int(it["spec"]["heal"])))
 
 
 func salvage(it: Dictionary) -> void:
