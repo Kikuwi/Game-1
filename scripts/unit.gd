@@ -17,7 +17,9 @@ var color: Color = Color.WHITE
 var weapon: Dictionary = {}
 var armor: Dictionary = {}
 var abilities: Array = []
-var ability_slots: int = 2
+var subclass: String = ""
+## Keys of Db.PASSIVES.
+var passives: Array = []
 ## Bosses this character has outlived in this run.
 var maps_survived: int = 0
 
@@ -38,6 +40,11 @@ var haste: int = 0
 var haste_left: int = 0
 var slow: int = 0
 var slow_left: int = 0
+## Rounds of half damage.
+var brace: int = 0
+## Who takes the hits for this character this round.
+var protector: RefCounted = null
+var stood: bool = false
 
 
 func alive() -> bool:
@@ -61,7 +68,7 @@ func speed() -> int:
 
 
 func armor_value() -> int:
-	return base_armor + (0 if armor.is_empty() else int(armor["armor"]))
+	return base_armor + (1 if passives.has("thick") else 0) + (0 if armor.is_empty() else int(armor["armor"]))
 
 
 func weapon_spec() -> Dictionary:
@@ -90,8 +97,9 @@ func reset_fight() -> void:
 	haste_left = 0
 	slow = 0
 	slow_left = 0
-	for a: Dictionary in abilities:
-		a["left"] = 0
+	brace = 0
+	protector = null
+	stood = false
 
 
 func status_text() -> String:
@@ -108,6 +116,10 @@ func status_text() -> String:
 		t.append("Fast")
 	if slow > 0:
 		t.append("Slowed")
+	if brace > 0:
+		t.append("Braced")
+	if protector != null:
+		t.append("Protected")
 	if guard:
 		t.append("Guard")
 	return " ".join(t)

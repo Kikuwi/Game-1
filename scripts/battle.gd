@@ -16,6 +16,8 @@ var foes: Array = []
 var bag: Array = []
 var threat: int = 0
 var round_no: int = 0
+## Every ability costs one. The whole squad shares them.
+var tokens: int = 0
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
@@ -130,14 +132,39 @@ func swap_to(u: Unit, cell: int) -> void:
 func trait_damage(u: Unit, t: Unit, type: String) -> int:
 	if type == "item":
 		return 0
+	var more: int = 0
+	if u.passives.has("opener") and round_no <= 1:
+		more += 4
+	if type == "attack":
+		if u.passives.has("steady"):
+			more += 2
+		if u.passives.has("pierce"):
+			more += mini(2, t.armor_value())
 	match u.archetype:
 		"rogue":
-			return 0 if t.acted else 4
+			more += 0 if t.acted else 4
 		"sharpshooter":
-			return 4 if t.slot >= 2 else 0
+			more += 4 if t.slot >= 2 else 0
 		"brawler":
-			return 5 if u.hp * 2 <= u.max_hp else 0
-	return 0
+			more += 5 if u.hp * 2 <= u.max_hp else 0
+	return more
+
+
+## What an ability does in these hands. Some use the weapon.
+static func spec_of(u: Unit, a: Dictionary) -> Dictionary:
+	var s: Dictionary = a["spec"]
+	if not s["weapon"]:
+		return s
+	var w: Dictionary = u.weapon_spec().duplicate()
+	w["name"] = a["name"]
+	w["hits"] = s["hits"]
+	w["weapon"] = true
+	return w
+
+
+## Weapon abilities count as weapon attacks for traits and passives.
+static func sort_of(type: String, spec: Dictionary) -> String:
+	return "attack" if type == "ability" and spec["weapon"] else type
 
 
 ## Healing items do more while a medic is alive in the squad.
@@ -162,6 +189,7 @@ func start_round() -> void:
 		u.plan = {}
 		u.acted = false
 		u.guard = false
+		u.protector = null
 	for f: Unit in living(foes):
 		plan_foe(f)
 
@@ -208,8 +236,8 @@ func auto_plan(u: Unit) -> void:
 				return
 	var options: Array = [["attack", u.weapon_spec(), {}]]
 	for a: Dictionary in u.abilities:
-		if int(a["left"]) == 0:
-			options.append(["ability", a["spec"], a])
+		if free_tokens(u) > 0:
+			options.append(["ability", spec_of(u, a), a])
 	for it: Dictionary in free_items():
 		if int(it["spec"]["dmg"]) > 0:
 			options.append(["item", it["spec"], it])
@@ -217,16 +245,24 @@ func auto_plan(u: Unit) -> void:
 	for o: Array in options:
 		var s: Dictionary = o[1]
 		for c: int in legal_cells(u, s):
-			var score: float = -4.0 if o[0] == "item" else 0.0
+			var score: float = -4.0 if o[0] != "attack" else 0.0
 			for t: Unit in units_in(target_side(u, s), pattern_cells(c, s["pattern"])):
 				if int(s["dmg"]) > 0:
-					var d: int = maxi(1, int(s["dmg"]) + trait_damage(u, t, o[0]) - t.armor_value())
-					score += minf(d, t.hp) + int(s["bleed"]) * 1.5 + int(s["stun"]) * 6.0 + (5.0 if d >= t.hp else 0.0)
+					var d: int = maxi(1, int(s["dmg"]) + trait_damage(u, t, sort_of(o[0], s)) - t.armor_value()) * int(s["hits"])
+					score += minf(d, t.hp) + int(s["bleed"]) * 1.5 + int(s["stun"]) * 6.0 + int(s["slow"]) * 0.5 + int(s["mark"]) * 2.0 + (5.0 if d >= t.hp else 0.0)
 				else:
-					score += minf(int(s["shield"]), 8.0) + int(s["haste"]) * 0.5
+					var need: int = mini(heal_amount(heroes, int(s["heal"])), t.max_hp - t.hp)
+					score += minf(int(s["shield"]), 8.0) + int(s["haste"]) * 0.5 + need * 0.9 + int(s["brace"]) * 2.0
+					if s["cover"] and t != u:
+						score += minf(incoming(t) * 0.7, 9.0)
 			if score > best:
 				best = score
 				u.plan = make_plan(o[0], s, c, unit_at(target_side(u, s), c), o[2])
+
+
+## Tokens that nobody else has planned to spend yet.
+func free_tokens(who: Unit) -> int:
+	return tokens - living(heroes).filter(func(h: Unit) -> bool: return h != who and not h.acted and not h.plan.is_empty() and h.plan["type"] == "ability").size()
 
 
 ## Items in the bag that no character has planned to use yet.
@@ -247,6 +283,13 @@ func begin_resolve() -> void:
 			u.plan = make_plan("guard", {}, u.slot, u, {})
 		if u.plan["type"] == "guard":
 			u.guard = true
+		elif u.plan["type"] == "ability":
+			# Stances hold from the start of the round.
+			if int(u.plan["spec"]["brace"]) > 0:
+				u.brace = int(u.plan["spec"]["brace"])
+			if u.plan["spec"]["cover"] and u.plan["target"] != null and u.plan["target"] != u:
+				u.plan["target"].protector = u
+				u.guard = true
 
 
 func before(a: Unit, b: Unit) -> bool:
@@ -296,7 +339,11 @@ func act(u: Unit) -> Array:
 				return [note("info", u, "%s finds nothing in the bag" % u.name)]
 			bag.erase(p["ref"])
 		"ability":
-			p["ref"]["left"] = int(p["ref"]["cd"]) + 1
+			if not u.is_foe:
+				if tokens < 1:
+					return [note("info", u, "%s has no token left" % u.name)]
+				if not u.passives.has("calm") or rng.randf() >= 0.25:
+					tokens -= 1
 	return apply(u, p["spec"], p["cell"], p["target"])
 
 
@@ -329,11 +376,14 @@ func apply(u: Unit, spec: Dictionary, cell: int, target: Unit) -> Array:
 	if int(spec["self_dmg"]) > 0:
 		u.hp = maxi(1, u.hp - int(spec["self_dmg"]))
 		out.append(note("hit", u, "-%d" % spec["self_dmg"]))
+	var sort: String = sort_of(u.plan["type"], spec)
 	for t: Unit in units_in(side, pattern_cells(cell, spec["pattern"])):
 		if int(spec["heal"]) > 0:
 			var healed: int = heal_amount(side, int(spec["heal"]))
 			t.hp = mini(t.max_hp, t.hp + healed)
 			out.append(note("good", t, "+%d health" % healed))
+		if spec["cure"]:
+			t.bleed = 0
 		if int(spec["shield"]) > 0:
 			t.shield += int(spec["shield"])
 			out.append(note("good", t, "Shield +%d" % spec["shield"]))
@@ -341,17 +391,25 @@ func apply(u: Unit, spec: Dictionary, cell: int, target: Unit) -> Array:
 			t.haste = maxi(t.haste, int(spec["haste"]))
 			t.haste_left = 3
 			out.append(note("good", t, "Speed +%d" % spec["haste"]))
-		if int(spec["dmg"]) > 0:
-			out.append_array(hurt(t, int(spec["dmg"]) + trait_damage(u, t, u.plan["type"]), true))
-			if t.alive():
-				if u.archetype == "gunner" and u.plan["type"] == "attack":
-					t.slow = 3
-					t.slow_left = 2
-				t.bleed += int(spec["bleed"])
-				t.stun = maxi(t.stun, int(spec["stun"]))
-				t.mark = maxi(t.mark, int(spec["mark"]))
-				if spec["pull"]:
-					pull(t)
+		if int(spec["dmg"]) <= 0:
+			continue
+		for h: int in range(int(spec["hits"])):
+			if not t.alive() or not u.alive():
+				break
+			out.append_array(hurt(t, int(spec["dmg"]) + trait_damage(u, t, sort), true))
+			if u.passives.has("drinker") and sort == "attack":
+				u.hp = mini(u.max_hp, u.hp + 3)
+			if t.passives.has("thorns") and spec["reach"] == "melee":
+				out.append_array(hurt(u, 4, false))
+		if t.alive():
+			if u.archetype == "gunner" and sort == "attack" or int(spec["slow"]) > 0:
+				t.slow = 3
+				t.slow_left = 2
+			t.bleed += int(spec["bleed"])
+			t.stun = maxi(t.stun, int(spec["stun"]))
+			t.mark = maxi(t.mark, int(spec["mark"]))
+			if spec["pull"]:
+				pull(t)
 	return out
 
 
@@ -366,17 +424,88 @@ func pull(t: Unit) -> void:
 		swap_to(t, 0)
 
 
+## What is left of a hit after mark, guard, armor and cover. Shields come after this.
+func reduced(t: Unit, amount: int, guarded: bool) -> int:
+	var d: int = amount
+	if t.mark > 0:
+		d = int(ceil(d * 1.5))
+	if guarded or t.brace > 0:
+		d = int(ceil(d * 0.5))
+	return maxi(1, d - t.armor_value() - (2 if covered(t) else 0))
+
+
+## Health every monster would lose to all plans together, in the order people act.
+## It plays the numbers on the real units and puts everything back.
+func planned() -> Dictionary:
+	var sum: Dictionary = {}
+	var keep: Array = []
+	for f: Unit in living(foes):
+		keep.append([f, f.hp, f.shield, f.mark, f.acted])
+		sum[f] = 0
+	var who: Array = living(heroes).filter(func(u: Unit) -> bool: return not u.acted and not u.plan.is_empty())
+	who.sort_custom(before)
+	for u: Unit in who:
+		var s: Dictionary = u.plan["spec"]
+		if s.is_empty() or int(s["dmg"]) <= 0:
+			continue
+		for t: Unit in units_in(foes, pattern_cells(u.plan["cell"], s["pattern"])):
+			t.acted = before(t, u)
+			for h: int in range(int(s["hits"])):
+				var d: int = reduced(t, int(s["dmg"]) + trait_damage(u, t, sort_of(u.plan["type"], s)), t.guard)
+				var soaked: int = mini(t.shield, d)
+				t.shield -= soaked
+				sum[t] += d - soaked
+			t.mark = maxi(t.mark, int(s["mark"]))
+	for k: Array in keep:
+		k[0].hp = k[1]
+		k[0].shield = k[2]
+		k[0].mark = k[3]
+		k[0].acted = k[4]
+	return sum
+
+
+## Who takes a hit that is aimed at this character, with the plans as they stand.
+func taker(h: Unit) -> Unit:
+	if h.protector != null and h.protector.alive():
+		return h.protector
+	for u: Unit in living(heroes):
+		if u != h and not u.acted and not u.plan.is_empty() and u.plan["type"] == "ability" and u.plan["spec"]["cover"] and u.plan["target"] == h:
+			return u
+	return h
+
+
+## Health a character would lose to everything the monsters plan, if nobody stops them.
+func incoming(h: Unit) -> int:
+	var half: bool = h.guard
+	if not h.plan.is_empty():
+		half = half or h.plan["type"] == "guard" or (h.plan["type"] == "ability" and (h.plan["spec"]["cover"] or int(h.plan["spec"]["brace"]) > 0))
+	var sum: int = 0
+	for f: Unit in living(foes):
+		if f.acted or f.stun > 0 or f.plan.is_empty():
+			continue
+		var s: Dictionary = f.plan["spec"]
+		if int(s["dmg"]) <= 0:
+			continue
+		for t: Unit in units_in(target_side(f, s), pattern_cells(f.plan["cell"], s["pattern"])):
+			if taker(t) == h:
+				sum += reduced(h, int(s["dmg"]), half)
+	return maxi(0, sum - h.shield)
+
+
 func hurt(t: Unit, amount: int, blockable: bool) -> Array:
+	if blockable and t.protector != null and t.protector.alive():
+		return hurt(t.protector, amount, true)
+	if blockable and t.passives.has("evade") and rng.randf() < 0.25:
+		return [note("info", t, "Slips away")]
 	var d: int = amount
 	if blockable:
-		if t.mark > 0:
-			d = int(ceil(d * 1.5))
-		if t.guard:
-			d = int(ceil(d * 0.5))
-		d = maxi(1, d - t.armor_value() - (2 if covered(t) else 0))
+		d = reduced(t, amount, t.guard)
 		var soaked: int = mini(t.shield, d)
 		t.shield -= soaked
 		d -= soaked
+	if d >= t.hp and t.passives.has("laststand") and not t.stood:
+		t.stood = true
+		d = t.hp - 1
 	t.hp = maxi(0, t.hp - d)
 	var out: Array = [note("hit", t, "-%d" % d if d > 0 else "Blocked")]
 	if not t.alive():
@@ -392,6 +521,7 @@ func end_round() -> Array:
 			out.append_array(hurt(u, u.bleed, false))
 			u.bleed -= 1
 		u.mark = maxi(0, u.mark - 1)
+		u.brace = maxi(0, u.brace - 1)
 		if u.haste_left > 0:
 			u.haste_left -= 1
 			if u.haste_left == 0:
@@ -400,8 +530,6 @@ func end_round() -> Array:
 			u.slow_left -= 1
 			if u.slow_left == 0:
 				u.slow = 0
-		for a: Dictionary in u.abilities:
-			a["left"] = maxi(0, int(a["left"]) - 1)
 	return out
 
 

@@ -36,11 +36,24 @@ static func report(count: int) -> void:
 					won = true
 					break
 				var l: Dictionary = r.make_landing()
-				var pick: Dictionary = l["choices"][2 if r.party.size() < 4 else 0]
+				var pick: Dictionary = l["choices"][2 if r.party.size() < 4 and l["unit"] != null else 0]
 				r.choose(l, pick)
 				r.next_map()
 				continue
 			var type: String = r.enter(open[r.rng.randi() % open.size()])
+			if type == "unknown":
+				var step: int = 0
+				while type == "unknown" or type == "scene":
+					var sc: Dictionary = r.make_scene(step)
+					var f: Dictionary = r.follow(sc, sc["options"][r.rng.randi() % sc["options"].size()])
+					if f["unit"] != null:
+						r.join(f["unit"])
+					type = f["kind"]
+					step += 1
+				if not type in ["cache", "event", "fight", "elite"]:
+					continue
+			if type == "event" and r.rng.randf() < Run.TRIAL_CHANCE and learn(r):
+				continue
 			if type == "event" or type == "survivor":
 				var e: Dictionary = r.make_event(type == "survivor")
 				var can: Array = e["choices"].filter(r.can_choose)
@@ -58,9 +71,22 @@ static func report(count: int) -> void:
 				if r.party.is_empty():
 					break
 				r.heal_drop()
+				r.ration_reward()
+				r.token_reward(type)
 			r.scrap_reward(type)
-			var loot: Array = r.make_rewards(type)
-			r.take(loot[2])
+			var person: Unit = r.make_captive(type) if type != "cache" else null
+			var box: Dictionary = r.make_cache() if type == "cache" else {}
+			if not box.is_empty():
+				r.scrap += int(box["scrap"])
+				person = box["unit"]
+			if person != null and r.party.size() < 5:
+				r.join(person)
+				continue
+			var loot: Array = r.make_rewards(type) if box.is_empty() else r.cache_rewards(box, false)
+			if loot[2]["kind"] != "trial":
+				r.gain(loot[2])
+			else:
+				learn(r)
 		if won:
 			wins += 1
 		else:
@@ -75,8 +101,17 @@ static func report(count: int) -> void:
 	print("rounds per fight %.1f, longest %d" % [float(rounds) / fights, longest])
 
 
+static func learn(r: Run) -> bool:
+	var offers: Array = r.make_trial()["offers"]
+	if offers.is_empty():
+		return false
+	r.attempt(offers[r.rng.randi() % offers.size()])
+	return true
+
+
 static func fight(r: Run, type: String) -> int:
 	var b: Battle = Battle.new()
+	b.tokens = r.tokens
 	b.setup(r.party, r.make_foes(type), r.bag, r.threat())
 	while b.winner() == 0 and b.round_no < 100:
 		b.start_round()
@@ -90,6 +125,7 @@ static func fight(r: Run, type: String) -> int:
 			b.act(u)
 		if b.winner() == 0:
 			b.end_round()
+	r.tokens = b.tokens
 	return b.round_no
 
 
@@ -100,12 +136,11 @@ static func camp(r: Run) -> void:
 				if it["kind"] == "use" and int(it["spec"]["heal"]) > 0 and u.max_hp - u.hp >= int(it["spec"]["heal"]):
 					r.heal_with(u, it)
 				continue
-			if it["kind"] == "ability":
-				r.equip(u, it)
-			elif it["kind"] == "weapon" and (u.weapon.is_empty() or int(it["rarity"]) > int(u.weapon["rarity"])):
+			if it["kind"] == "weapon" and (u.weapon.is_empty() or int(it["rarity"]) > int(u.weapon["rarity"])):
 				r.equip(u, it)
 			elif it["kind"] == "armor" and (u.armor.is_empty() or int(it["armor"]) > int(u.armor["armor"])):
 				r.equip(u, it)
-	while r.scrap >= 7:
-		r.craft(Db.RECIPES[0])
+	var heal: Dictionary = Db.item("use", "heal")
+	while r.crafter_for("heal") != null and r.scrap >= Db.cost(heal):
+		r.craft(heal)
 	Battle.deploy(r.party)

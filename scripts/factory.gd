@@ -14,8 +14,10 @@ static func hero(r: Array) -> Unit:
 	u.base_speed = r[4]
 	u.max_hp = r[5]
 	u.hp = r[5]
-	u.ability_slots = r[6]
-	u.abilities = [Db.item("ability", r[7])]
+	u.subclass = r[6]
+	for a: String in r[7]:
+		u.abilities.append(Db.item("ability", a))
+	u.passives = r[11].duplicate()
 	u.weapon = Db.item("weapon", r[8])
 	u.color = r[9]
 	u.desc = r[10]
